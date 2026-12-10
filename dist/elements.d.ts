@@ -1,30 +1,28 @@
 import { ComponentType } from "discord-api-types/v10";
-import type { ComponentResult, JSXElement, PropsFromAPIType } from "./types";
+import type { ComponentResult, JSXChild, JSXElement, PropsFromAPIType } from "./types";
 import type { APIActionRowComponent, APIBaseComponent, APIButtonComponent, APIButtonComponentWithCustomId, APIButtonComponentWithSKUId, APIButtonComponentWithURL, APIChannelSelectComponent, APICheckboxComponent, APICheckboxGroupComponent, APIComponentInActionRow, APIContainerComponent, APIFileComponent, APIFileUploadComponent, APILabelComponent, APIMediaGalleryComponent, APIMentionableSelectComponent, APIMessageTopLevelComponent, APIModalInteractionResponseCallbackData, APIRadioGroupComponent, APIRoleSelectComponent, APISectionComponent, APISeparatorComponent, APIStringSelectComponent, APITextDisplayComponent, APITextInputComponent, APIThumbnailComponent, APIUserSelectComponent } from "discord-api-types/v10";
-export declare function normalizeChildren(children: JSXElement | JSXElement[] | string | string[]): (JSXElement | string)[];
-export declare function filterChildren(children: JSXElement | JSXElement[] | string | string[], allowedTypes?: (ComponentResult["type"] | "string")[], shouldConvertStrings?: boolean): (JSXElement | string)[];
+export declare function normalizeChildren(children: JSXChild): (Exclude<JSXElement, null> | string)[];
+export declare function filterChildren(children: JSXChild, allowedTypes?: (ComponentResult["type"] | "string")[], shouldConvertStrings?: boolean, parentName?: string): (Exclude<JSXElement, null> | string)[];
 export declare function MessageComponent<T extends APIBaseComponent<C>, C extends ComponentType, P extends Record<string, unknown> & {
-    children?: JSXElement | JSXElement[] | string | string[];
+    children?: JSXChild;
 } = PropsFromAPIType<T>>(type: C, props: P, childrenFilter?: (ComponentResult["type"] | "string")[]): T;
-export declare function MessageObject(components: JSXElement | JSXElement[] | string): APIMessageTopLevelComponent[];
-export declare function ModalObject(custom_id: string, title: string, components: JSXElement | JSXElement[] | string): APIModalInteractionResponseCallbackData;
+export declare function MessageObject(components: JSXChild): APIMessageTopLevelComponent[];
+export declare function ModalObject(custom_id: string, title: string, components: JSXChild): APIModalInteractionResponseCallbackData;
 export type ContainerProps = PropsFromAPIType<APIContainerComponent>;
 export declare const Container: (props: ContainerProps) => APIContainerComponent;
 export type ActionRowProps = PropsFromAPIType<APIActionRowComponent<APIComponentInActionRow>>;
 export declare const ActionRow: (props: ActionRowProps) => APIActionRowComponent<APIComponentInActionRow>;
-export type ButtonProps = PropsFromAPIType<APIButtonComponent> & {
-    children?: string;
-};
+export type ButtonProps = PropsFromAPIType<APIButtonComponent>;
 export declare const Button: (props: ButtonProps) => APIButtonComponent;
 export type ThumbnailProps = PropsFromAPIType<APIThumbnailComponent>;
 export declare const Thumbnail: (props: ThumbnailProps) => APIThumbnailComponent;
 export type TextDisplayProps = Omit<PropsFromAPIType<APITextDisplayComponent>, "content"> & {
-    children?: string | string[];
+    children?: JSXChild;
     content?: string;
 };
 export declare const TextDisplay: (props: TextDisplayProps) => APITextDisplayComponent;
 export type SectionProps = Omit<PropsFromAPIType<APISectionComponent>, "accessory"> & {
-    accessory: JSXElement;
+    accessory: JSXChild;
 };
 export declare const Section: (props: SectionProps) => APISectionComponent;
 export type SeparatorProps = PropsFromAPIType<APISeparatorComponent>;
@@ -52,7 +50,7 @@ export declare const ChannelSelect: (props: ChannelSelectProps) => APIChannelSel
 export type StringSelectProps = PropsFromAPIType<APIStringSelectComponent>;
 export declare const StringSelect: (props: StringSelectProps) => APIStringSelectComponent;
 export type LabelProps = Omit<PropsFromAPIType<APILabelComponent>, "component"> & {
-    children: JSXElement;
+    children: JSXChild;
 };
 export declare const Label: (props: LabelProps) => APILabelComponent;
 export type TextInputProps = PropsFromAPIType<APITextInputComponent>;
@@ -69,7 +67,7 @@ export declare const Link: typeof LinkButton;
 export type PremiumButtonProps = Omit<PropsFromAPIType<APIButtonComponentWithSKUId>, "style">;
 export declare const PremiumButton: (props: PremiumButtonProps) => APIButtonComponent;
 export type CompactSectionProps<T> = Omit<T, "children"> & {
-    children?: JSXElement | JSXElement[];
+    children?: JSXChild;
 };
 export type ButtonSectionProps = CompactSectionProps<ButtonProps>;
 export declare const ButtonSection: (props: ButtonSectionProps) => APISectionComponent;

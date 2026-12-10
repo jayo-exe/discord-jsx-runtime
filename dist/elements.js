@@ -1,4 +1,5 @@
 import { ButtonStyle, ComponentType, TextInputStyle } from "discord-api-types/v10";
+import { isRawComponent, validateMessageComponents, validateModalComponents } from "./validation.js";
 function combineStrings(children) {
     return children.reduce((result, item) => {
         const last = result[result.length - 1];
@@ -21,11 +22,23 @@ export function normalizeChildren(children) {
         return children.flatMap(normalizeChildren);
     return [children];
 }
-export function filterChildren(children, allowedTypes, shouldConvertStrings) {
+export function filterChildren(children, allowedTypes, shouldConvertStrings, parentName = "component") {
     const normalized = combineStrings(normalizeChildren(children));
     if (!allowedTypes || !allowedTypes.length)
         return normalized;
-    const filtered = normalized.filter(child => child && ((typeof child === "string" && allowedTypes.includes("string")) || (typeof child === "object" && allowedTypes.includes(child.type))));
+    const filtered = normalized.map((child, index) => {
+        const allowed = typeof child === "string"
+            ? allowedTypes.includes("string")
+            : isRawComponent(child) || allowedTypes.includes(child.type);
+        if (!allowed) {
+            const childName = typeof child === "string"
+                ? "text"
+                : ComponentType[child.type] ?? `component type ${child.type}`;
+            const expected = allowedTypes.map(type => type === "string" ? "text" : ComponentType[type] ?? `component type ${type}`).join(", ");
+            throw new Error(`${parentName} child ${index + 1}: ${childName} is not allowed here (expected ${expected})`);
+        }
+        return child;
+    });
     if (!shouldConvertStrings)
         return filtered;
     return convertStrings(filtered);
@@ -37,49 +50,39 @@ export function MessageComponent(type, props, childrenFilter) {
         return { type, ...childrenProp, ...restProps };
     const { children, ...rest } = props;
     restProps = rest;
+    const normalizedChildren = normalizeChildren(children);
+    const componentName = ComponentType[type] ?? `component type ${type}`;
+    if (!childrenFilter?.length) {
+        if (normalizedChildren.length) {
+            throw new Error(`${componentName} does not accept children`);
+        }
+        return { type, ...restProps };
+    }
     // TODO: handle these special cases in thier components rather than the common handler
     if (type === ComponentType.TextDisplay) {
-        const filtered = filterChildren(children, childrenFilter); // We know the result will be a string[] because of our requirements for TextDisplay
+        const filtered = filterChildren(children, childrenFilter, false, componentName); // We know the result will be a string[] because of our requirements for TextDisplay
         childrenProp = { content: filtered[0] }; // We know that a string[] will come out of filterChildren with a single combined member
     }
     else if (type === ComponentType.Label) {
-        const filtered = filterChildren(children, childrenFilter);
-        childrenProp = { component: filtered[0] ?? null };
+        const filtered = filterChildren(children, childrenFilter, false, componentName);
+        if (filtered.length !== 1)
+            throw new Error(`${componentName} must have exactly one child`);
+        childrenProp = { component: filtered[0] };
     }
     else {
-        childrenProp = { components: filterChildren(children, childrenFilter, true) }; // convert bare text into text display components
+        childrenProp = { components: filterChildren(children, childrenFilter, true, componentName) }; // convert bare text into text display components
     }
     return { type, ...restProps, ...childrenProp };
 }
 export function MessageObject(components) {
-    if (typeof components === "string")
-        components = [{ type: 10, content: components }];
-    if (!Array.isArray(components))
-        components = [components];
-    const topLevelMessageTypes = [
-        ComponentType.ActionRow,
-        ComponentType.Container,
-        ComponentType.File,
-        ComponentType.MediaGallery,
-        ComponentType.Section,
-        ComponentType.Separator,
-        ComponentType.TextDisplay
-    ];
-    const converted = convertStrings(combineStrings(components));
-    return converted.filter(component => component && topLevelMessageTypes.includes(component.type));
+    const converted = convertStrings(combineStrings(normalizeChildren(components)));
+    validateMessageComponents(converted);
+    return converted;
 }
 export function ModalObject(custom_id, title, components) {
-    if (typeof components === "string")
-        components = [{ type: 10, content: components }];
-    if (!Array.isArray(components))
-        components = [components];
-    const topLevelModalTypes = [
-        ComponentType.ActionRow,
-        ComponentType.Label,
-        ComponentType.TextDisplay
-    ];
-    const converted = convertStrings(combineStrings(components));
-    const modalComponents = converted.filter(component => component && topLevelModalTypes.includes(component.type));
+    const converted = convertStrings(combineStrings(normalizeChildren(components)));
+    validateModalComponents(custom_id, title, converted);
+    const modalComponents = converted;
     return { title, custom_id, components: modalComponents };
 }
 export const Container = (props) => MessageComponent(ComponentType.Container, props, [

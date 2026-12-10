@@ -1,5 +1,6 @@
 import { ButtonStyle, ComponentType, TextInputStyle } from "discord-api-types/v10"
-import type { ComponentResult, JSXElement, PropsFromAPIType } from "./types"
+import type { ComponentResult, JSXChild, JSXElement, PropsFromAPIType } from "./types"
+import { isRawComponent, validateMessageComponents, validateModalComponents } from "./validation.js"
 
 import type { 
   APIActionRowComponent, 
@@ -33,9 +34,9 @@ import type {
 } from "discord-api-types/v10"
 
 function combineStrings(
-  children: (JSXElement | string)[]
-): (JSXElement | string)[] {
-  return children.reduce<(JSXElement | string)[]>((result, item) => {
+  children: (Exclude<JSXElement, null> | string)[]
+): (Exclude<JSXElement, null> | string)[] {
+  return children.reduce<(Exclude<JSXElement, null> | string)[]>((result, item) => {
     const last = result[result.length - 1]
 
     if (typeof item === "string" && typeof last === "string") {
@@ -49,34 +50,47 @@ function combineStrings(
 }
 
 function convertStrings(
-  children: (JSXElement | string)[]
-): JSXElement[] {
+  children: (Exclude<JSXElement, null> | string)[]
+): ComponentResult[] {
   return children.map(child => typeof child === "string" ?{type: 10, content: child} : child)
 }
 
 export function normalizeChildren(
-  children: JSXElement | JSXElement[] | string | string[]
-): (JSXElement | string)[] {
+  children: JSXChild
+): (Exclude<JSXElement, null> | string)[] {
   if (children == null || typeof children === "boolean") return []
   if (Array.isArray(children)) return children.flatMap(normalizeChildren)
   return [children]
 }
 
 export function filterChildren(
-  children: JSXElement | JSXElement[] | string | string[], 
+  children: JSXChild,
   allowedTypes?: (ComponentResult["type"] | "string")[],
-  shouldConvertStrings?: boolean
-): (JSXElement | string)[] {
+  shouldConvertStrings?: boolean,
+  parentName = "component"
+): (Exclude<JSXElement, null> | string)[] {
   const normalized = combineStrings(normalizeChildren(children!))
   if(!allowedTypes || !allowedTypes.length) return normalized
-  const filtered = normalized.filter(child => child && ((typeof child === "string" && allowedTypes.includes("string")) || (typeof child === "object" && allowedTypes.includes(child.type))))
+  const filtered = normalized.map((child, index) => {
+    const allowed = typeof child === "string"
+      ? allowedTypes.includes("string")
+      : isRawComponent(child) || allowedTypes.includes(child.type)
+    if (!allowed) {
+      const childName = typeof child === "string"
+        ? "text"
+        : ComponentType[child.type] ?? `component type ${child.type}`
+      const expected = allowedTypes.map(type => type === "string" ? "text" : ComponentType[type] ?? `component type ${type}`).join(", ")
+      throw new Error(`${parentName} child ${index + 1}: ${childName} is not allowed here (expected ${expected})`)
+    }
+    return child
+  })
   if(!shouldConvertStrings) return filtered
   return convertStrings(filtered)
 }
 
 export function MessageComponent
 <T extends APIBaseComponent<C>, C extends ComponentType, P extends Record<string,unknown> & {
-    children?: JSXElement | JSXElement[] | string | string[]
+    children?: JSXChild
 } = PropsFromAPIType<T>>
 (type: C, props: P, childrenFilter?: (ComponentResult["type"] | "string")[]): T 
 {
@@ -87,47 +101,41 @@ export function MessageComponent
   
   const {children, ...rest} = props
   restProps = rest
+  const normalizedChildren = normalizeChildren(children!)
+  const componentName = ComponentType[type] ?? `component type ${type}`
+
+  if (!childrenFilter?.length) {
+    if (normalizedChildren.length) {
+      throw new Error(`${componentName} does not accept children`)
+    }
+    return {type, ...restProps} as T
+  }
 
   // TODO: handle these special cases in thier components rather than the common handler
   if(type === ComponentType.TextDisplay) {
-    const filtered = filterChildren(children!, childrenFilter) as string[] // We know the result will be a string[] because of our requirements for TextDisplay
+    const filtered = filterChildren(children!, childrenFilter, false, componentName) as string[] // We know the result will be a string[] because of our requirements for TextDisplay
     childrenProp = { content: filtered[0] } // We know that a string[] will come out of filterChildren with a single combined member
   } else if(type === ComponentType.Label) {
-    const filtered = filterChildren(children!, childrenFilter)
-    childrenProp = { component: filtered[0] ?? null }
+    const filtered = filterChildren(children!, childrenFilter, false, componentName)
+    if (filtered.length !== 1) throw new Error(`${componentName} must have exactly one child`)
+    childrenProp = { component: filtered[0] }
   } else {
-    childrenProp = { components: filterChildren(children!, childrenFilter, true) } // convert bare text into text display components
+    childrenProp = { components: filterChildren(children!, childrenFilter, true, componentName) } // convert bare text into text display components
   }
   
   return {type, ...restProps, ...childrenProp} as T
 }
 
-export function MessageObject(components: JSXElement | JSXElement[] | string,): APIMessageTopLevelComponent[] {
-  if(typeof components === "string") components = [{type: 10, content: components}]
-  if (!Array.isArray(components)) components = [components]
-  const topLevelMessageTypes = [
-    ComponentType.ActionRow,
-    ComponentType.Container,
-    ComponentType.File,
-    ComponentType.MediaGallery,
-    ComponentType.Section,
-    ComponentType.Separator,
-    ComponentType.TextDisplay
-  ]
-  const converted = convertStrings(combineStrings(components))
-  return converted.filter(component => component && topLevelMessageTypes.includes((component as ComponentResult).type)) as APIMessageTopLevelComponent[]
+export function MessageObject(components: JSXChild): APIMessageTopLevelComponent[] {
+  const converted = convertStrings(combineStrings(normalizeChildren(components)))
+  validateMessageComponents(converted)
+  return converted as APIMessageTopLevelComponent[]
 }
 
-export function ModalObject(custom_id: string, title: string, components: JSXElement | JSXElement[] | string,): APIModalInteractionResponseCallbackData {
-  if(typeof components === "string") components = [{type: 10, content: components}]
-  if (!Array.isArray(components)) components = [components]
-  const topLevelModalTypes = [
-    ComponentType.ActionRow,
-    ComponentType.Label,
-    ComponentType.TextDisplay
-  ]
-  const converted = convertStrings(combineStrings(components))
-  const modalComponents = converted.filter(component => component && topLevelModalTypes.includes((component as ComponentResult).type)) as APIModalInteractionResponseCallbackComponent[]
+export function ModalObject(custom_id: string, title: string, components: JSXChild): APIModalInteractionResponseCallbackData {
+  const converted = convertStrings(combineStrings(normalizeChildren(components)))
+  validateModalComponents(custom_id, title, converted)
+  const modalComponents = converted as APIModalInteractionResponseCallbackComponent[]
   return {title, custom_id, components: modalComponents}
 }
 
@@ -155,7 +163,7 @@ export const ActionRow = (props: ActionRowProps): APIActionRowComponent<APICompo
     ComponentType.StringSelect
   ])
 
-export type ButtonProps = PropsFromAPIType<APIButtonComponent> & {children?: string}
+export type ButtonProps = PropsFromAPIType<APIButtonComponent>
 export const Button = (props: ButtonProps): APIButtonComponent => 
   MessageComponent<APIButtonComponent, ComponentType.Button, ButtonProps>(ComponentType.Button, props)
 
@@ -164,13 +172,13 @@ export const Thumbnail = (props: ThumbnailProps): APIThumbnailComponent =>
   MessageComponent<APIThumbnailComponent, ComponentType.Thumbnail>(ComponentType.Thumbnail, props)
 
 export type TextDisplayProps = Omit<PropsFromAPIType<APITextDisplayComponent>,"content"> & {
-    children?: string | string[]
+    children?: JSXChild
     content?: string
 }
 export const TextDisplay = (props: TextDisplayProps): APITextDisplayComponent => 
   MessageComponent<APITextDisplayComponent, ComponentType.TextDisplay, TextDisplayProps>(ComponentType.TextDisplay, props, ["string"])
 
-export type SectionProps = Omit<PropsFromAPIType<APISectionComponent>, "accessory"> & { accessory: JSXElement }
+export type SectionProps = Omit<PropsFromAPIType<APISectionComponent>, "accessory"> & { accessory: JSXChild }
 export const Section = (props: SectionProps): APISectionComponent => 
   MessageComponent<APISectionComponent, ComponentType.Section, SectionProps>(ComponentType.Section, props, [ComponentType.TextDisplay])
 
@@ -222,7 +230,7 @@ export type StringSelectProps = PropsFromAPIType<APIStringSelectComponent>
 export const StringSelect = (props: StringSelectProps): APIStringSelectComponent => 
   MessageComponent<APIStringSelectComponent, ComponentType.StringSelect>(ComponentType.StringSelect, props)
 
-export type LabelProps = Omit<PropsFromAPIType<APILabelComponent>, "component"> & {children: JSXElement }
+export type LabelProps = Omit<PropsFromAPIType<APILabelComponent>, "component"> & {children: JSXChild }
 export const Label = (props: LabelProps): APILabelComponent => 
   MessageComponent<APILabelComponent, ComponentType.Label, LabelProps>(ComponentType.Label, props, [
     ComponentType.TextInput,
@@ -258,7 +266,7 @@ export const Link = LinkButton // Alias
 export type PremiumButtonProps = Omit<PropsFromAPIType<APIButtonComponentWithSKUId>, "style">
 export const PremiumButton = (props: PremiumButtonProps) => Button({...props, style: ButtonStyle.Premium})
 
-export type CompactSectionProps<T> = Omit<T, "children"> & {children?: JSXElement | JSXElement[]} 
+export type CompactSectionProps<T> = Omit<T, "children"> & {children?: JSXChild}
 
 export type ButtonSectionProps = CompactSectionProps<ButtonProps>
 export const ButtonSection = (props: ButtonSectionProps) => {

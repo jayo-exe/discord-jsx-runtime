@@ -66,3 +66,4 @@ export type {
 } from "./types.js"
 
 export { Fragment } from "./jsx-runtime.js"
+export { RawComponent } from "./validation.js"

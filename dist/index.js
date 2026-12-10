@@ -6,4 +6,5 @@ Container, ActionRow, Button, TextDisplay, Section, Separator, Thumbnail, File, 
 // Convenience Aliases and Compound Elements
 Text, PrimaryButton, SecondaryButton, SuccessButton, DangerButton, LinkButton, Link, PremiumButton, ButtonSection, PrimaryButtonSection, SecondaryButtonSection, SuccessButtonSection, DangerButtonSection, LinkButtonSection, PremiumButtonSection, ThumbnailSection, ModalTextInput, ModalTextArea, ModalCheckbox, ModalCheckboxGroup, ModalRadioGroup, ModalFileUpload, ModalRoleSelect, ModalChannelSelect, ModalUserSelect, ModalMentionableSelect, ModalStringSelect } from "./elements.js";
 export { Fragment } from "./jsx-runtime.js";
+export { RawComponent } from "./validation.js";
 //# sourceMappingURL=index.js.map

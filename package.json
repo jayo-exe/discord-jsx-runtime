@@ -1,10 +1,35 @@
 {
-  "name": "discord-jsx-runtime",
-  "version": "0.0.16",
+  "name": "@staci/discord-jsx-runtime",
+  "version": "0.1.0",
   "author": "Anastasia Jayo",
   "description": "A JSX runtime interpreter for Discord component-driven messages",
+  "homepage": "https://github.com/jayo-exe/discord-jsx-runtime#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jayo-exe/discord-jsx-runtime.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jayo-exe/discord-jsx-runtime/issues"
+  },
+  "keywords": [
+    "discord",
+    "discord-bot",
+    "discord-components-v2",
+    "jsx",
+    "typescript"
+  ],
   "license": "MIT",
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "jsx-runtime": ["dist/jsx-runtime.d.ts"],
+      "jsx-dev-runtime": ["dist/jsx-dev-runtime.d.ts"]
+    }
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -20,18 +45,22 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "clean": "rm -rf dist",
-    "prepublishOnly": "npm run build"
+    "clean": "node ./scripts/clean.mjs",
+    "test": "npm run build && node --test && npm run test:types",
+    "test:types": "tsc --noEmit -p type-tests/tsconfig.json",
+    "prepack": "npm test",
+    "release:check": "npm pack --dry-run"
   },
   "dependencies": {
     "discord-api-types": "^0.38.58"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "devDependencies": {
     "typescript": "^7.0.2"

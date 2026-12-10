@@ -5,12 +5,13 @@ export type ComponentProps = Record<string, unknown> & {
 };
 export type ComponentResult = APIMessageComponent | APIModalComponent | APIComponentInLabel;
 export type JSXElement = ComponentResult | null;
+export type JSXChild = JSXElement | string | boolean | JSXChild[];
 export type ComponentFunction = (props: ComponentProps) => JSXElement;
 export type PropsFromAPIType<T> = T extends unknown ? Omit<T, "type" | "id" | "components"> & {
     key?: ComponentKey;
 } & (T extends {
     components?: infer C;
 } ? {
-    children?: JSXElement | JSXElement[] | string | string[];
+    children?: JSXChild;
 } : {}) : never;
 //# sourceMappingURL=types.d.ts.map
